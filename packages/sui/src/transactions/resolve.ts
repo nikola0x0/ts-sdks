@@ -42,7 +42,15 @@ export function needsTransactionResolution(
 			return true;
 		}
 
-		if (data.gasData.payment.length === 0 && !data.expiration) {
+		// Address-balance gas (empty payment) requires a ValidDuring expiration
+		// for replay protection. An explicit `None` (e.g. from parsing built
+		// bytes with `Transaction.from`, which always materializes an
+		// expiration variant) is just as invalid here as an unset one — both
+		// need resolution so the node can attach the expiration.
+		if (
+			data.gasData.payment.length === 0 &&
+			(!data.expiration || data.expiration.$kind === 'None')
+		) {
 			return true;
 		}
 	}
@@ -56,6 +64,20 @@ export async function resolveTransactionPlugin(
 	next: () => Promise<void>,
 ) {
 	normalizeRawArguments(transactionData);
+
+	// An explicit `None` expiration with an empty gas payment is invalid at the
+	// protocol level: address-balance gas requires a ValidDuring expiration for
+	// replay protection. A truthy `None` also blocks `applyResolvedData` from
+	// applying the expiration the node attaches during gas selection. This state
+	// arises from `Transaction.from(bytes)` (BCS always materializes an
+	// expiration variant) — normalize it to "unset" so resolution can repair it.
+	if (
+		!options.onlyTransactionKind &&
+		transactionData.gasData.payment?.length === 0 &&
+		transactionData.expiration?.$kind === 'None'
+	) {
+		transactionData.expiration = null;
+	}
 	if (!needsTransactionResolution(transactionData, options)) {
 		await validate(transactionData);
 		return next();

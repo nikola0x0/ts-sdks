@@ -727,7 +727,15 @@ export class GrpcCoreClient extends CoreClient {
 					transaction: grpcTransaction,
 					doGasSelection:
 						!options.onlyTransactionKind &&
-						(snapshot.gasData.budget == null || snapshot.gasData.payment == null),
+						(snapshot.gasData.budget == null ||
+							snapshot.gasData.payment == null ||
+							// Address-balance gas (empty payment) requires a ValidDuring
+							// expiration for replay protection, and the node only attaches
+							// it during gas selection — so a pre-set budget must not skip
+							// gas selection while the expiration is missing (or an explicit
+							// `None`, which is equally invalid with an empty payment).
+							(snapshot.gasData.payment.length === 0 &&
+								(snapshot.expiration == null || snapshot.expiration.$kind === 'None'))),
 					// Kind-only txns are never executed directly and do not have sender, so skip validation checks.
 					checks: options.onlyTransactionKind
 						? SimulateTransactionRequest_TransactionChecks.DISABLED

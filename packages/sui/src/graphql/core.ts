@@ -739,7 +739,15 @@ export class GraphQLCoreClient extends CoreClient {
 					transaction: transactionJson,
 					doGasSelection:
 						!options.onlyTransactionKind &&
-						(snapshot.gasData.budget == null || snapshot.gasData.payment == null),
+						(snapshot.gasData.budget == null ||
+							snapshot.gasData.payment == null ||
+							// Address-balance gas (empty payment) requires a ValidDuring
+							// expiration for replay protection, and the node only attaches
+							// it during gas selection — so a pre-set budget must not skip
+							// gas selection while the expiration is missing (or an explicit
+							// `None`, which is equally invalid with an empty payment).
+							(snapshot.gasData.payment.length === 0 &&
+								(snapshot.expiration == null || snapshot.expiration.$kind === 'None'))),
 					checksEnabled: !options.onlyTransactionKind,
 				},
 			});

@@ -440,3 +440,49 @@ describe('Chain identifier fetch gating', () => {
 		expect(client.core.getChainIdentifier).not.toHaveBeenCalled();
 	});
 });
+
+describe('ValidDuring expiration with preset gas fields', () => {
+	it('attaches ValidDuring when a gas budget is preset with an empty payment', async () => {
+		const tx = new Transaction();
+		tx.setSender('0x' + '2'.repeat(64));
+		tx.setGasBudget(10000000);
+		tx.setGasPayment([]);
+
+		const client = createMockClient();
+		await tx.build({ client: client as any });
+
+		expect(tx.getData().expiration?.$kind).toBe('ValidDuring');
+	});
+
+	it('repairs an explicit None expiration from deserialized bytes when re-targeted to address-balance gas', async () => {
+		// A wallet-shaped draft with owned-coin gas builds offline with no
+		// expiration; parsing the bytes materializes it as an explicit `None`.
+		const draft = new Transaction();
+		draft.setSender('0x' + '2'.repeat(64));
+		draft.setGasPrice(1000);
+		draft.setGasBudget(10000000);
+		draft.setGasPayment([ref()]);
+		const bytes = await draft.build();
+
+		const tx = Transaction.from(bytes);
+		expect(tx.getData().expiration?.$kind).toBe('None');
+		tx.setGasOwner('0x' + '3'.repeat(64));
+		tx.setGasPayment([]);
+
+		const client = createMockClient();
+		await tx.build({ client: client as any });
+
+		expect(tx.getData().expiration?.$kind).toBe('ValidDuring');
+	});
+
+	it('does not build offline while an explicit None expiration needs repair', async () => {
+		const tx = new Transaction();
+		tx.setSender('0x' + '2'.repeat(64));
+		tx.setGasPrice(1000);
+		tx.setGasBudget(10000000);
+		tx.setGasPayment([]);
+		tx.setExpiration({ None: true });
+
+		await expect(tx.build()).rejects.toThrow('No sui client');
+	});
+});
